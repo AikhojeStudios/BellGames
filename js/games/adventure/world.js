@@ -180,7 +180,7 @@
     park: {
       name: "7 Garters",
       border: "T",
-      layout: "park-1",
+      layout: "park-2",
       tiles: [
         "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
         "F......................................F",
@@ -200,14 +200,14 @@
         "F*.pp......T....Y..pp..Y....T......pp.*F",
         "F..pp..........LppppppppL..........pp..F",
         "F..pp.....**...ppppRRpppp.....Y..Y.pp..F",
-        "F..pp..........ppppRRpppp...**.RR..pp..F",
-        "F..pp..........LppppppppL......RR..pp..F",
+        "F..pp..RR......ppppRRpppp...**.RR..pp..F",
+        "F..pp..RR......LppppppppL......RR..pp..F",
         "F..pp.......T...Y..pp..Y...T.......pp..F",
         "F..ppL.............pp.............Lpp..F",
         "F..pppppppppppppppppppppppppppppppppp..F",
         "F..pppppppppppppppppppppppppppppppppp..F",
-        "F.................LppL.................F",
-        "F......**....*.....pp.....*....**......F",
+        "F..............RR.LppL.................F",
+        "F......**....*.RR..pp.....*....**......F",
         "F.T...T...T........pp........T...T...T.F",
         "F.................LppL.................F",
         "F..................pp..................F",
@@ -219,6 +219,8 @@
         { kind: "wheel", x: 25, y: 4, w: 7, h: 6 },
         { kind: "fountain", x: 19, y: 17, w: 2, h: 2 },
         { kind: "popcorn", x: 31, y: 18, w: 2, h: 2 },
+        { kind: "icecream", x: 7, y: 18, w: 2, h: 2 },
+        { kind: "balloons", x: 15, y: 24, w: 2, h: 2 },
       ],
       warps: [
         { x: 19, y: 29, to: "crescent", tx: 0, ty: 0, dir: "down" },   // set by buildCrescent
@@ -238,8 +240,19 @@
           "RIDE HELPER: All aboard the FERRIS WHEEL!",
           "Answer 3 questions in a row to ride all the way around.",
         ] },
-        { x: 30, y: 19, look: "dad", dir: "left", talk: ["POPCORN SELLER: Popcorn! Get your fresh, hot popcorn!", "Did you know popcorn pops because of the water inside each kernel?"] },
-        { x: 17, y: 24, look: "mom", dir: "right", talk: ["BALLOON LADY: Balloons! Every color of the rainbow!"] },
+        // treat stalls: no money here, you pay with right answers
+        { x: 30, y: 19, look: "dad", dir: "left", action: "treat", treat: "popcorn", talk: [
+          "POPCORN SELLER: Fresh, hot popcorn! No money needed here.",
+          "Answer 3 questions in a row and a tub is yours!",
+        ] },
+        { x: 9, y: 19, look: "staff2", dir: "right", action: "treat", treat: "icecream", talk: [
+          "ICE CREAM MAN: Ice cream! Cold and creamy!",
+          "Answer 3 questions in a row and pick your flavor!",
+        ] },
+        { x: 17, y: 24, look: "mom", dir: "down", action: "treat", treat: "balloon", talk: [
+          "BALLOON LADY: Balloons! Every color of the rainbow!",
+          "Answer 3 questions in a row to win one. Press B to let it go.",
+        ] },
         { x: 10, y: 13, look: "friend", dir: "right", wander: true, talk: ["The Ferris wheel is so tall, you can see Uncle Pat's boat from the top!"] },
         { x: 30, y: 22, look: "friend", dir: "left", wander: true, talk: ["I went down the Super Slide three times! Wheee!"] },
         { x: 21, y: 20, look: "elder", dir: "down", wander: true, talk: ["I heard 7 Garters is building a roller coaster. How exciting!"] },
@@ -561,6 +574,13 @@
     wheel: { name: "FERRIS WHEEL", questions: 3, frames: 520 },
   };
 
+  /* ---------- treats and balloons at 7 Garters ---------- */
+  const TREATS = {
+    popcorn: { name: "popcorn", questions: 3, frames: 1500 },
+    icecream: { name: "ice cream", questions: 3, frames: 1500, flavors: ["Chocolate", "Vanilla", "Strawberry"] },
+    balloon: { name: "balloon", questions: 3, colors: ["Red", "Blue", "Yellow", "Green", "Purple"] },
+  };
+
   /* What can bite on Uncle Pat's line. More copies = more often. */
   const CATCHES = ["finny", "finny", "finny", "finny", "pinchy", "pinchy", "shelby", "shelby", "bloop", "boot"];
 
@@ -612,5 +632,5 @@
     return { text: `${a} ${op} ${b} = ?`, answer, choices: shuffle([...choices]) };
   }
 
-  A.world = { TILES, CRITTERS, MAPS, START, CATCHES, QUESTS, QUEST_STARS, GIVERS, FACTS, RIDES, makeQuestion, makeFact };
+  A.world = { TILES, CRITTERS, MAPS, START, CATCHES, QUESTS, QUEST_STARS, GIVERS, FACTS, RIDES, TREATS, makeQuestion, makeFact };
 })();

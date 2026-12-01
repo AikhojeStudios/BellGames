@@ -687,7 +687,7 @@
     c.fillStyle = warm; c.fillRect(0, 0, W, H);
     // faint sunbeams slanting down from the top left
     c.save();
-    c.globalAlpha = 0.07;
+    c.globalAlpha = 0.05;
     c.fillStyle = "#FFF6D6";
     for (let i = 0; i < 3; i++) {
       const x = ((t * 6 + i * W * 0.45) % (W * 1.6)) - W * 0.3;
@@ -1468,7 +1468,65 @@
       c.fillText("TICKETS", x + w / 2, y - T * 0.45); c.textAlign = "start";
     },
   };
+  LANDMARKS.icecream = (c, x, y, w, h, T, t) => {
+    const lw = Math.max(1.5, T * 0.05);
+    c.beginPath(); c.roundRect(x + T * 0.15, y + T * 0.6, w - T * 0.3, h - T * 0.8, T * 0.12); paint(c, "#BFE3F2", lw);
+    // wheels
+    [x + T * 0.5, x + w - T * 0.5].forEach((wx) => { ellipse(c, wx, y + h - T * 0.15, T * 0.16, T * 0.16); paint(c, "#3A3330", lw); });
+    // pink striped awning
+    c.fillStyle = C.ink; c.fillRect(x + T * 0.2, y - T * 0.6, T * 0.08, T * 1.3); c.fillRect(x + w - T * 0.28, y - T * 0.6, T * 0.08, T * 1.3);
+    for (let i = 0; i < 6; i++) {
+      c.beginPath(); c.moveTo(x + (i * w) / 6, y - T * 0.6); c.lineTo(x + ((i + 1) * w) / 6, y - T * 0.6); c.lineTo(x + ((i + 0.5) * w) / 6, y - T * 0.25); c.closePath();
+      paint(c, i % 2 ? "#FFFFFF" : "#F28DA8", lw * 0.6);
+    }
+    // a giant cone sign
+    treat(c, "icecream", "Strawberry", x + w / 2, y + T * 0.55, T * 1.6, t);
+  };
+  LANDMARKS.balloons = (c, x, y, w, h, T, t) => {
+    const lw = Math.max(1.5, T * 0.05);
+    c.beginPath(); c.roundRect(x + T * 0.2, y + T * 0.7, w - T * 0.4, h - T * 0.9, T * 0.1); paint(c, "#F7D35C", lw);
+    c.fillStyle = "#D9433B"; c.fillRect(x + T * 0.3, y + T * 0.85, w - T * 0.6, T * 0.12);
+    // a bunch of balloons tied to the cart, bobbing in the breeze
+    const colors = ["Red", "Blue", "Yellow", "Green", "Purple", "Red", "Blue"];
+    colors.forEach((col, i) => {
+      const a = -0.9 + (i / (colors.length - 1)) * 1.8;
+      const bx = x + w / 2 + Math.sin(a) * T * 1.1 + Math.sin(t * 1.6 + i) * T * 0.08;
+      const by = y - T * 0.9 - Math.cos(a) * T * 0.9 + Math.cos(t * 1.3 + i) * T * 0.06;
+      balloon(c, bx, by, x + w / 2, y + T * 0.75, T * 0.36, col);
+    });
+  };
   function landmark(c, kind, x, y, w, h, T, t) { LANDMARKS[kind]?.(c, x, y, w, h, T, t); }
+
+  /* ---------- things you carry ---------- */
+  const BALLOON_COLORS = { Red: "#E8503F", Blue: "#4F86E0", Yellow: "#F7CE3C", Green: "#5DBB63", Purple: "#9B6BD8" };
+  /** A balloon centred at (bx, by), with its string down to (hx, hy). r is its radius. */
+  function balloon(c, bx, by, hx, hy, r, color) {
+    const col = BALLOON_COLORS[color] || color;
+    c.strokeStyle = "rgba(58,51,48,.75)"; c.lineWidth = Math.max(1, r * 0.06);
+    c.beginPath(); c.moveTo(bx, by + r * 1.15); c.quadraticCurveTo((bx + hx) / 2 + r * 0.4, (by + hy) / 2, hx, hy); c.stroke();
+    c.beginPath(); c.moveTo(bx - r * 0.12, by + r * 1.2); c.lineTo(bx + r * 0.12, by + r * 1.2); c.lineTo(bx, by + r * 1.02); c.closePath();
+    paint(c, col);
+    ellipse(c, bx, by, r * 0.88, r * 1.08); paint(c, col, Math.max(1.3, r * 0.08));
+    ellipse(c, bx - r * 0.3, by - r * 0.38, r * 0.2, r * 0.3, -0.5); paint(c, "rgba(255,255,255,.6)");
+  }
+  /** A treat held in a hand at (x, y): a tub of popcorn or an ice cream cone. */
+  function treat(c, kind, flavor, x, y, s, t, left = 1) {
+    const lw = Math.max(1.2, s * 0.05);
+    if (kind === "popcorn") {
+      c.beginPath(); c.moveTo(x - s * 0.18, y - s * 0.12); c.lineTo(x + s * 0.18, y - s * 0.12); c.lineTo(x + s * 0.13, y + s * 0.22); c.lineTo(x - s * 0.13, y + s * 0.22); c.closePath(); paint(c, "#FFFFFF", lw);
+      c.fillStyle = "#D9433B"; for (let i = 0; i < 3; i++) c.fillRect(x - s * 0.13 + i * s * 0.1, y - s * 0.1, s * 0.05, s * 0.3);
+      const n = Math.max(1, Math.round(7 * left));
+      for (let i = 0; i < n; i++) { ellipse(c, x - s * 0.14 + (i % 4) * s * 0.09, y - s * 0.14 - Math.floor(i / 4) * s * 0.07, s * 0.06, s * 0.055); paint(c, "#FFF6D6", lw * 0.4); }
+    } else {
+      const col = { Chocolate: "#7A4A2E", Vanilla: "#FFF4DA", Strawberry: "#F6A6BF" }[flavor] || "#F6A6BF";
+      c.beginPath(); c.moveTo(x - s * 0.13, y - s * 0.05); c.lineTo(x + s * 0.13, y - s * 0.05); c.lineTo(x, y + s * 0.3); c.closePath(); paint(c, "#E2B06A", lw);
+      c.strokeStyle = "rgba(160,110,50,.6)"; c.lineWidth = lw * 0.6;
+      c.beginPath(); c.moveTo(x - s * 0.08, y); c.lineTo(x + s * 0.04, y + s * 0.18); c.moveTo(x + s * 0.08, y); c.lineTo(x - s * 0.04, y + s * 0.18); c.stroke();
+      if (left > 0.4) { ellipse(c, x, y - s * 0.16, s * 0.15, s * 0.13); paint(c, col, lw); }
+      ellipse(c, x, y - s * 0.06, s * 0.16, s * 0.1); paint(c, col, lw);
+      if (left > 0.7) { ellipse(c, x + s * 0.04, y - s * 0.27, s * 0.035, s * 0.035); paint(c, "#D9433B"); }
+    }
+  }
 
   /** A solid silhouette of a critter (for ones you've met but not befriended). */
   function silhouette(id, w, hh, color) {
@@ -1482,5 +1540,5 @@
     return cv;
   }
 
-  A.draw = { C, grassLayer, light, wind, ground, object, person, critter, silhouette, water, boat, wagon, pickup, landmark, LANDMARKS, slidePoint, blob, rectPts, ellipsePts, rng, paint, line };
+  A.draw = { C, balloon, treat, BALLOON_COLORS, grassLayer, light, wind, ground, object, person, critter, silhouette, water, boat, wagon, pickup, landmark, LANDMARKS, slidePoint, blob, rectPts, ellipsePts, rng, paint, line };
 })();

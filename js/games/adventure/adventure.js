@@ -13,7 +13,7 @@
   const { h, pick, randInt } = App.util;
   const AD = App.Adventure;
   const D = AD.draw;
-  const { TILES, CRITTERS, MAPS, START, CATCHES, QUESTS, QUEST_STARS, GIVERS, FACTS, RIDES, makeQuestion, makeFact } = AD.world;
+  const { TILES, CRITTERS, MAPS, START, CATCHES, QUESTS, QUEST_STARS, GIVERS, FACTS, RIDES, TREATS, makeQuestion, makeFact } = AD.world;
 
   const STEP = 14;            // frames to walk one tile
   const BIKE_STEP = 8;        // frames to ride one tile
@@ -188,6 +188,12 @@
       const fresh = (m) => !MAPS[m]?.layout || save?.layouts?.[m] === MAPS[m].layout;
       const at = save && MAPS[save.map] && fresh(save.map) ? save : START;
       if (this.bike && !fresh(this.bike.map)) this.bike = this.bikeHome();
+      // carried things: a balloon (kept between visits) and a treat (eaten as you go)
+      this.balloon = save?.balloon || null;
+      this.balloonPos = null;
+      this.floaters = [];
+      this.treat = null;
+      this.heroSay = null;
       // quests: the one you're on (with where its items are hidden), and the ones you've finished
       this.quest = save?.quest && QUESTS[save.quest.id] && fresh(QUESTS[save.quest.id].map) ? save.quest : null;
       this.questsDone = save?.questsDone || [];
@@ -231,7 +237,7 @@
         map: this.mapId, x: this.player.x, y: this.player.y, dir: this.player.dir,
         friends: [...this.friends], seen: [...this.seen], hasBike: this.hasBike,
         boating: !!this.boating,
-        quest: this.quest, questsDone: this.questsDone,
+        quest: this.quest, questsDone: this.questsDone, balloon: this.balloon,
         wagon: this.wagon || { map: this.mapId, x: this.player.x, y: this.player.y, dir: this.player.dir },
         boat: this.boat || { map: this.mapId, x: this.player.x, y: this.player.y, dir: this.player.dir },
         // while riding, the bike is wherever you are
@@ -302,6 +308,8 @@
       if (this.tick != null) this.checkRoom();
       this.grace = 2;
       this.fx = [];
+      this.floaters = [];
+      this.balloonPos = null;
       this.swimX = null;
       this.labelHouses();
     },
@@ -368,6 +376,7 @@
       else if (this.scene === "ride") this.updateRide();
       if (this.scene === "world") this.updatePeople();
       this.updateFx();
+      this.updateCarried();
       Input.pressed.clear();
     },
 
@@ -389,7 +398,7 @@
       if (p.bumpWait > 0) p.bumpWait--;
       if (Input.take("start")) return this.openStartMenu();
       if (Input.take("a")) return this.interact();
-      if (Input.take("b")) return this.boating ? this.leaveBoat() : this.wagoning ? this.parkWagon() : this.bikeButton();
+      if (Input.take("b")) return this.balloon ? this.releaseBalloon() : this.boating ? this.leaveBoat() : this.wagoning ? this.parkWagon() : this.bikeButton();
 
       const d = Input.dir();
       if (!d) { p.chain = false; p.turn = 0; return; }
@@ -432,6 +441,105 @@
 
     /** Lush graphics (swaying grass, shadows, light) unless switched to Simple in the menu. */
     lush() { return App.Store.get("lush", true); },
+
+    /* ---------------- treats and balloons ---------------- */
+    giveTreat(kind, person) {
+      const TR = TREATS[kind];
+      const NAME = person.talk[0].split(":")[0];
+      this.ui.award({ celebrate: false });
+      App.Sound.win();
+      const pickFrom = (title, items, done) => this.openMenu({
+        kind: "choice", title, items,
+        onPick: (i) => { this.menu = null; done(items[i]); },
+        onBack: () => { this.menu = null; done(items[0]); },
+      });
+      if (kind === "popcorn") {
+        this.treat = { kind, until: this.tick + TR.frames, frames: TR.frames };
+        return this.say([`${NAME}: Here you go! One tub of hot popcorn.`, "You earned a star! Munch away as you walk around."]);
+      }
+      if (kind === "icecream") {
+        return pickFrom("Pick a flavor!", TR.flavors, (flavor) => {
+          this.treat = { kind, flavor, until: this.tick + TR.frames, frames: TR.frames };
+          this.say([`${NAME}: One ${flavor.toLowerCase()} ice cream cone, coming right up!`, "You earned a star! Eat it before it melts!"]);
+        });
+      }
+      pickFrom("Pick a balloon color!", TR.colors, (color) => {
+        this.balloon = color;
+        this.balloonPos = null;
+        this.save();
+        this.say([`${NAME}: A ${color.toLowerCase()} balloon, just for you!`, "You earned a star! Hold on tight... and press B if you want to let it go."]);
+      });
+    },
+
+    releaseBalloon() {
+      const at = this.balloonPos || { x: this.player.x + 0.8, y: this.player.y - 1 };
+      this.floaters.push({ x: at.x, y: at.y, vx: 0.004, vy: -0.01, color: this.balloon, age: 0 });
+      this.balloon = null;
+      this.balloonPos = null;
+      this.save();
+      [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.1, "sine", 0.07, i * 0.08));
+      this.heroSay = { text: "Bye bye, balloon!", until: this.tick + 120 };
+    },
+
+    /** Where your hand is, in tiles (for the balloon string). */
+    handPos() {
+      const p = this.player;
+      const k = p.moving ? Math.min(1, p.t / p.dur) : 1;
+      const x = p.fromX + (p.x - p.fromX) * k, y = p.fromY + (p.y - p.fromY) * k;
+      const side = { left: -0.25, right: 0.25, down: 0.3, up: 0.3 }[p.dir];
+      return { x: x + 0.5 + side, y: y + 0.45 };
+    },
+
+    /** The balloon bobs after you on a springy string; treats get eaten; let-go balloons float away. */
+    updateCarried() {
+      if (this.balloon && this.scene === "world") {
+        const hnd = this.handPos();
+        const target = { x: hnd.x + 0.15, y: hnd.y - 1.35 };
+        const b = (this.balloonPos = this.balloonPos || { ...target, vx: 0, vy: 0 });
+        if (Math.abs(b.x - target.x) > 4 || Math.abs(b.y - target.y) > 4) Object.assign(b, target, { vx: 0, vy: 0 });
+        b.vx = (b.vx + (target.x - b.x) * 0.06) * 0.84;
+        b.vy = (b.vy + (target.y - b.y) * 0.06) * 0.84;
+        b.x += b.vx; b.y += b.vy;
+      }
+      for (const f of this.floaters) {
+        f.age++; f.vy -= 0.0004; f.vx += Math.sin(f.age * 0.05) * 0.0005;
+        f.x += f.vx; f.y += f.vy;
+      }
+      this.floaters = this.floaters.filter((f) => f.age < 300);
+      const tr = this.treat;
+      if (tr) {
+        if (this.tick >= tr.until) {
+          this.treat = null;
+          this.heroSay = { text: "All gone! Yum!", until: this.tick + 120 };
+        } else if (this.tick % 300 === 150 && !this.heroSay) {
+          this.heroSay = { text: tr.kind === "popcorn" ? "Munch munch!" : "Mmm, so cold!", until: this.tick + 90 };
+        }
+      }
+      if (this.heroSay && this.tick > this.heroSay.until) this.heroSay = null;
+    },
+
+    /** Draw the treat in your hand, your balloon, floating balloons, and anything you're saying. */
+    drawCarried(c, camX, camY, pp, t) {
+      const T = this.T, p = this.player;
+      const hnd = this.handPos();
+      const hx = hnd.x * T - camX, hy = hnd.y * T - camY;
+      if (this.treat && p.dir !== "up" && !this.tileAt(p.x, p.y).swim) {
+        const left = Math.max(0, (this.treat.until - this.tick) / this.treat.frames);
+        D.treat(c, this.treat.kind, this.treat.flavor, hx, hy, T * 0.75, t, left);
+      }
+      if (this.balloon && this.balloonPos) {
+        const b = this.balloonPos;
+        const sway = Math.sin(t * 1.8) * 0.06;
+        D.balloon(c, (b.x + sway) * T - camX, b.y * T - camY, hx, hy - T * 0.05, T * 0.32, this.balloon);
+      }
+      for (const f of this.floaters) {
+        c.globalAlpha = Math.max(0, 1 - f.age / 300);
+        const r = T * 0.32 * (1 - f.age / 600);
+        D.balloon(c, f.x * T - camX, f.y * T - camY, f.x * T - camX + Math.sin(f.age * 0.1) * T * 0.1, f.y * T - camY + r * 3.2, r, f.color);
+        c.globalAlpha = 1;
+      }
+      if (this.heroSay) this.speech(c, this.heroSay.text, (pp.x + 0.5) * T - camX, pp.y * T - camY - T * 0.45);
+    },
 
     /* ---------------- question streaks (park gate and rides) ---------------- */
     /**
@@ -844,6 +952,9 @@
       if (person) {
         if (!person.moving) person.dir = OPPOSITE[p.dir];
         if (this.questTalk(person)) return;
+        if (person.action === "treat") {
+          return this.quiz(TREATS[person.treat].questions, person.talk, () => this.giveTreat(person.treat, person));
+        }
         if (person.action === "ride") {
           const R = RIDES[person.ride];
           return this.quiz(R.questions, person.talk, () => this.startRide(person.ride));
@@ -1448,6 +1559,7 @@
 
       things.forEach((it) => it.draw(c));
 
+      this.drawCarried(c, camX, camY, pp, t);
       if (lush) this.drawAtmosphere(c, camX, camY, pp, t, calm);
       this.drawDrops(c, camX, camY);
       if (!this.wagoning && this.bubble && this.tick < this.bubble.until && this.wagon && this.wagon.map === this.mapId) {
